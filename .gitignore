@@ -1,0 +1,15 @@
+# LaTeX source & temp files
+*.tex
+*.aux
+*.log
+*.out
+*.toc
+*.synctex.gz
+*.fls
+*.fdb_latexmk
+
+# Editor & Python cache
+.vscode/
+__pycache__/
+*.pyc
+.ipynb_checkpoints/
