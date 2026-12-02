@@ -11,17 +11,11 @@ from matplotlib.gridspec import GridSpec
 from matplotlib.patches import FancyBboxPatch, Rectangle
 from matplotlib.widgets import Button
 
-# تعریف نوع داده برای ماتریس کسری که می‌تواند شامل درایه‌های نامشخص (None) باشد
 MatrixF = list[list[Fraction | None]]
 
 
-# =============================================================================
-# ۱. لایه محاسبات دقیق ریاضی (حساب گویای بدون خطای گرد کردن با Fraction)
-# =============================================================================
-
 @dataclass
 class StepSnapshot:
-    """ساختار نگهداری وضعیت کامل هر مرحله برای نمایش گرافیکی و خروجی گرفتن."""
     phase: str
     subtitle: str
     L: MatrixF
@@ -35,23 +29,19 @@ class StepSnapshot:
 
 
 def copy_matrix(M: MatrixF) -> MatrixF:
-    """ایجاد کپی عمیق از ماتریس دو‌بعدی برای جلوگیری از تغییر وضعیت مراحل قبلی."""
     return [row[:] for row in M]
 
 
 def exact_det(M: list[list[Fraction]]) -> Fraction:
-    """محاسبه دقیق دترمینان با حذف گاوسی روی اعداد گویا (بدون خطای ممیز شناور)."""
     n = len(M)
     A = [row[:] for row in M]
     det = Fraction(1)
 
     for col in range(n):
-        # پیدا کردن اولین درایه غیرصفر در ستون جاری برای محورگیری
         pivot_row = next((r for r in range(col, n) if A[r][col] != 0), None)
         if pivot_row is None:
             return Fraction(0)
 
-        # جابه‌جایی سطرها در صورت نیاز و قرینه کردن علامت دترمینان
         if pivot_row != col:
             A[col], A[pivot_row] = A[pivot_row], A[col]
             det = -det
@@ -59,7 +49,6 @@ def exact_det(M: list[list[Fraction]]) -> Fraction:
         pivot = A[col][col]
         det *= pivot
 
-        # حذف درایه‌های زیر محور در ستون جاری
         for r in range(col + 1, n):
             factor = A[r][col] / pivot
             for c in range(col, n):
@@ -69,7 +58,6 @@ def exact_det(M: list[list[Fraction]]) -> Fraction:
 
 
 def leading_principal_minors(A: list[list[Fraction]]) -> list[Fraction]:
-    """محاسبه تمام کهادهای پیشرو (Leading Principal Minors) از مرتبه ۱ تا n."""
     n = len(A)
     return [
         exact_det([[A[i][j] for j in range(k)] for i in range(k)])
@@ -84,7 +72,6 @@ def generate_valid_matrix(
     seed: int | None = None,
     max_attempts: int = 10_000,
 ) -> tuple[list[list[Fraction]], list[Fraction]]:
-    """تولید ماتریس تصادفی n×n با شرط غیرصفر بودن تمام کهادهای پیشرو."""
     rng = random.Random(seed)
     for _ in range(max_attempts):
         A = [[Fraction(rng.randint(low, high)) for _ in range(n)] for _ in range(n)]
@@ -97,7 +84,6 @@ def generate_valid_matrix(
 
 
 def matmul_exact(L: MatrixF, U: MatrixF) -> list[list[Fraction]]:
-    """محاسبه دقیق حاصل‌ضرب دو ماتریس کسری برای صحت‌سنجی نهایی A = LU."""
     n = len(L)
     result: list[list[Fraction]] = []
     for i in range(n):
@@ -109,12 +95,7 @@ def matmul_exact(L: MatrixF, U: MatrixF) -> list[list[Fraction]]:
     return result
 
 
-# =============================================================================
-# ۲. توابع قالب‌بندی LaTeX و نمایش خوانای اعداد کسری
-# =============================================================================
-
 def fmt_tex(val: Fraction) -> str:
-    """تبدیل عدد کسری به رشته LaTeX استاندارد (مثلاً -\\frac{7}{3} یا 4)."""
     if val.denominator == 1:
         return str(val.numerator)
     if val < 0:
@@ -123,46 +104,36 @@ def fmt_tex(val: Fraction) -> str:
 
 
 def fmt_tex_factor(val: Fraction) -> str:
-    """قرار دادن اعداد منفی داخل پرانتز برای خوانایی بهتر در عبارات ضربی."""
     s = fmt_tex(val)
     return rf"\left({s}\right)" if val < 0 else s
 
 
 def fmt_inline(val: Fraction) -> str:
-    """قالب‌بندی خطی فشرده برای جلوگیری از ایجاد کسرهای تو در توی ناخوانا."""
     if val.denominator == 1:
         return str(val.numerator)
     return f"{val.numerator}/{val.denominator}"
 
 
 def fmt_cell(val: Fraction | None) -> tuple[str, bool]:
-    """قالب‌بندی درایه برای نمایش در سلول ماتریس همراه با وضعیت فشرده‌سازی."""
     if val is None:
         return "?", False
     if val.denominator == 1:
         return str(val.numerator), False
 
-    # اگر صورت یا مخرج بیش از ۴ رقم داشته باشد، برای جلوگیری از سرریز به فرم خطی نمایش داده می‌شود
     max_digits = max(len(str(abs(val.numerator))), len(str(val.denominator)))
     if max_digits >= 5:
         return f"{val.numerator}/{val.denominator}", True
     return rf"${fmt_tex(val)}$", False
 
 
-# =============================================================================
-# ۳. اجرای الگوریتم کراوت (u_ii = 1) و ثبت اسنپ‌شات تمام گام‌ها
-# =============================================================================
-
 def record_crout_steps(
     A: list[list[Fraction]],
     minors: list[Fraction],
 ) -> list[StepSnapshot]:
-    """اجرای گام‌به‌گام تجزیه کراوت و ذخیره فرمول‌های کلی، نمادین و عددی هر مرحله."""
     n = len(A)
     L: MatrixF = [[None for _ in range(n)] for _ in range(n)]
     U: MatrixF = [[None for _ in range(n)] for _ in range(n)]
 
-    # مقداردهی اولیه درایه‌های معلوم: مثلث بالای L صفر، مثلث پایین U صفر و قطر U برابر ۱
     for i in range(n):
         for j in range(n):
             if j > i:
@@ -173,7 +144,6 @@ def record_crout_steps(
 
     steps: list[StepSnapshot] = []
 
-    # گام ۰: معرفی شرط وجود تجزیه یکتا (غیرصفر بودن تمام کهادهای پیشرو)
     minor_str = r",\ \ ".join(
         rf"\det(A_{{{idx}}}) = {fmt_tex(m)}" for idx, m in enumerate(minors, start=1)
     )
@@ -189,20 +159,17 @@ def record_crout_steps(
         )
     )
 
-    # فرمول‌های کلی روش کراوت برای نمایش ثابت در بالای کادر هر مرحله
     gen_L = r"$\mathrm{General\ (Column\ } k \mathrm{\ of\ } L\mathrm{):}\quad l_{ik} = a_{ik} - \sum_{s=1}^{k-1} l_{is}\, u_{sk} \quad (i = k,\dots,n)$"
     gen_U = r"$\mathrm{General\ (Row\ } k \mathrm{\ of\ } U\mathrm{):}\quad u_{kj} = \frac{1}{l_{kk}} \left( a_{kj} - \sum_{s=1}^{k-1} l_{ks}\, u_{sj} \right) \quad (j = k+1,\dots,n)$"
 
     for k in range(n):
         k1 = k + 1
 
-        # --- بخش اول الگوی L-شکل: محاسبه ستون k از ماتریس L ---
         for i in range(k, n):
             i1 = i + 1
             s_val = sum((L[i][s] * U[s][k] for s in range(k)), Fraction(0))
             L[i][k] = A[i][k] - s_val
 
-            # تعیین رنگ‌های هایلایت برای نمایش وابستگی درایه‌ها
             hl_A = {(i, k): "source"}
             hl_L = {(i, s): "row_L" for s in range(k)}
             hl_L[(i, k)] = "target"
@@ -239,7 +206,6 @@ def record_crout_steps(
                 )
             )
 
-        # --- بخش دوم الگوی L-شکل: محاسبه سطر k از ماتریس U ---
         pivot = L[k][k]
         if pivot is None or pivot == 0:
             raise ZeroDivisionError(
@@ -288,7 +254,6 @@ def record_crout_steps(
                 )
             )
 
-    # گام پایانی: بررسی دقیق برابری A = LU و رابطه دترمینان با حاصل‌ضرب قطر اصلی L
     LU = matmul_exact(L, U)
     max_err = max(abs(A[i][j] - LU[i][j]) for i in range(n) for j in range(n))
     det_A = minors[-1]
@@ -316,26 +281,19 @@ def record_crout_steps(
     return steps
 
 
-# =============================================================================
-# ۴. لایه گرافیکی تعاملی + پخش خودکار + خروجی PDF و GIF
-# =============================================================================
-
-# پالت رنگ برای تفکیک نقش هر درایه در مراحل مختلف
 ROLE_STYLE = {
     "default": ("#FFFFFF", "#CBD5E1", "#0F172A", "normal"),
     "unknown": ("#F1F5F9", "#CBD5E1", "#94A3B8", "normal"),
     "zero":    ("#F8FAFC", "#E2E8F0", "#94A3B8", "normal"),
-    "target":  ("#BBF7D0", "#16A34A", "#14532D", "bold"),   # درایه هدف در حال محاسبه
-    "source":  ("#BFDBFE", "#2563EB", "#1E3A8A", "bold"),   # درایه متناظر در ماتریس A
-    "row_L":   ("#FDE68A", "#D97706", "#78350F", "bold"),   # سطر مورد استفاده از L
-    "col_U":   ("#E9D5FF", "#9333EA", "#581C87", "bold"),   # ستون مورد استفاده از U
-    "pivot":   ("#FECACA", "#DC2626", "#7F1D1D", "bold"),   # درایه محوری l_kk (مقسوم‌علیه)
+    "target":  ("#BBF7D0", "#16A34A", "#14532D", "bold"),
+    "source":  ("#BFDBFE", "#2563EB", "#1E3A8A", "bold"),
+    "row_L":   ("#FDE68A", "#D97706", "#78350F", "bold"),
+    "col_U":   ("#E9D5FF", "#9333EA", "#581C87", "bold"),
+    "pivot":   ("#FECACA", "#DC2626", "#7F1D1D", "bold"),
 }
 
 
 class CroutVisualizer:
-    """نمایشگر گرافیکی تعاملی برای آموزش مرحله‌به‌مرحله تجزیه LU به روش کراوت."""
-
     def __init__(
         self,
         A: list[list[Fraction]],
@@ -356,7 +314,6 @@ class CroutVisualizer:
         self._render()
 
     def _setup_figure(self) -> None:
-        """چیدمان کامل پنجره، محورهای ماتریس‌ها، نوار پیشرفت، کادر فرمول و دکمه‌ها."""
         self.fig = plt.figure(figsize=(14.2, 8.8), facecolor="#F8FAFC")
         if self.fig.canvas.manager is not None:
             self.fig.canvas.manager.set_window_title(
@@ -379,12 +336,10 @@ class CroutVisualizer:
         self.ax_U = self.fig.add_subplot(gs[0, 4])
         self.ax_formula = self.fig.add_subplot(gs[1, :])
 
-        # نمادهای ثابت مساوی و ضرب بین سه ماتریس
         for ax, sym in ((self.ax_eq, "="), (self.ax_mul, r"$\times$")):
             ax.axis("off")
             ax.text(0.5, 0.5, sym, ha="center", va="center", fontsize=22, color="#334155")
 
-        # تیتر اصلی و زیرتیتر بالای صفحه
         self.title_txt = self.fig.text(
             0.5, 0.955, "", ha="center", va="center",
             fontsize=14, fontweight="bold", color="#0F172A",
@@ -394,13 +349,11 @@ class CroutVisualizer:
             fontsize=10.5, color="#475569",
         )
 
-        # نوار پیشرفت باریک زیر تیتر برای نمایش بصری موقعیت مرحله فعلی
         self.ax_prog = self.fig.add_axes([0.04, 0.882, 0.92, 0.010])
         self.ax_prog.set_xlim(0, 1)
         self.ax_prog.set_ylim(0, 1)
         self.ax_prog.axis("off")
 
-        # نوار وضعیت پایین صفحه برای نمایش کلیدهای میانبر و پیام‌های سیستم
         self.default_status = (
             "Shortcuts:  ← / → (Step)   |   P (Play/Pause)   |   "
             "Home / End   |   R (New Random Matrix)"
@@ -412,7 +365,6 @@ class CroutVisualizer:
 
         self._draw_legend()
 
-        # تعریف دکمه‌های کنترلی در یک ردیف منظم و متقارن
         btn_specs = [
             ([0.060, 0.045, 0.120, 0.048], "◀  Previous",    "#E2E8F0", "#CBD5E1", "#0F172A"),
             ([0.204, 0.045, 0.120, 0.048], "▶  Play",        "#0284C7", "#0369A1", "#FFFFFF"),
@@ -448,7 +400,6 @@ class CroutVisualizer:
         self.btn_pdf.on_clicked(lambda _: self._export_pdf())
         self.btn_gif.on_clicked(lambda _: self._export_gif())
 
-        # تایمر پخش خودکار مراحل برای ارائه زنده
         self.timer = self.fig.canvas.new_timer(interval=1600)
         self.timer.add_callback(self._on_timer_tick)
 
@@ -456,7 +407,6 @@ class CroutVisualizer:
         self.fig.canvas.mpl_connect("close_event", lambda _: self._stop_play())
 
     def _draw_legend(self) -> None:
-        """رسم راهنمای رنگ‌ها جهت درک سریع نقش هر سلول در ماتریس‌ها."""
         ax_leg = self.fig.add_axes([0.04, 0.108, 0.92, 0.035])
         ax_leg.axis("off")
         ax_leg.set_xlim(0, 1)
@@ -480,7 +430,6 @@ class CroutVisualizer:
             ax_leg.text(x + 0.03, 0.5, label, va="center", ha="left", fontsize=9.2, color="#334155")
 
     def _draw_progress_bar(self) -> None:
-        """به‌روزرسانی نوار پیشرفت متناسب با شماره گام فعلی."""
         self.ax_prog.clear()
         self.ax_prog.set_xlim(0, 1)
         self.ax_prog.set_ylim(0, 1)
@@ -501,7 +450,6 @@ class CroutVisualizer:
         title: str,
         highlights: dict[tuple[int, int], str],
     ) -> None:
-        """رسم یک ماتریس همراه با کروشه‌های استاندارد، رنگ‌بندی و تنظیم هوشمند فونت."""
         ax.clear()
         ax.set_facecolor("#F8FAFC")
         n = len(M)
@@ -522,7 +470,6 @@ class CroutVisualizer:
                 val = M[i][j]
                 y = n - 1 - i
 
-                # انتخاب استایل سلول بر اساس نقش آن در مرحله جاری
                 if (i, j) in highlights:
                     role = highlights[(i, j)]
                 elif val is None:
@@ -561,13 +508,11 @@ class CroutVisualizer:
                     fontsize=cell_font, fontweight=fw, color=tc,
                 )
 
-        # رسم کروشه‌های چپ و راست دور ماتریس
         b_color, b_lw = "#334155", 2.0
         ax.plot([0.08, -0.06, -0.06, 0.08], [0, 0, n, n], color=b_color, lw=b_lw)
         ax.plot([n - 0.08, n + 0.06, n + 0.06, n - 0.08], [0, 0, n, n], color=b_color, lw=b_lw)
 
     def _draw_formula_box(self, step: StepSnapshot) -> None:
-        """رسم کادر سه‌سطحی فرمول‌ها (فرمول کلی، بسط نمادین، محاسبه عددی دقیق)."""
         ax = self.ax_formula
         ax.clear()
         ax.set_facecolor("#F8FAFC")
@@ -582,7 +527,6 @@ class CroutVisualizer:
         )
         ax.add_patch(box)
 
-        # کاهش خودکار اندازه فونت برای عبارات طولانی در ابعاد بزرگ‌تر
         def dyn_size(s: str, base: float) -> float:
             if len(s) > 190:
                 return max(8.0, base - 4.0)
@@ -610,20 +554,17 @@ class CroutVisualizer:
         )
 
     def _set_status(self, msg: str, color: str = "#64748B") -> None:
-        """به‌روزرسانی متن و رنگ نوار وضعیت در پایین پنجره."""
         self.status_txt.set_text(msg)
         self.status_txt.set_color(color)
         self.fig.canvas.draw()
         self.fig.canvas.flush_events()
 
     def _set_controls_visible(self, visible: bool) -> None:
-        """مخفی یا نمایان کردن دکمه‌ها و نوار وضعیت هنگام ذخیره تمیز PDF/GIF."""
         for ax_b in self.button_axes:
             ax_b.set_visible(visible)
         self.status_txt.set_visible(visible)
 
     def _render(self) -> None:
-        """بازطراحی کامل صفحه بر اساس اسنپ‌شات مرحله جاری."""
         step = self.steps[self.idx]
         total = len(self.steps) - 1
 
@@ -639,7 +580,6 @@ class CroutVisualizer:
         self.fig.canvas.draw_idle()
 
     def _stop_play(self) -> None:
-        """توقف تایمر پخش خودکار و بازگرداندن ظاهر دکمه Play."""
         if self.is_playing:
             self.is_playing = False
             self.timer.stop()
@@ -647,13 +587,11 @@ class CroutVisualizer:
             self.fig.canvas.draw_idle()
 
     def _toggle_play(self) -> None:
-        """شروع یا توقف پخش خودکار اسلایدها."""
         if self.is_playing:
             self._stop_play()
             self._set_status("Playback paused.", "#64748B")
             return
 
-        # اگر در آخرین گام هستیم، پخش دوباره از گام صفر شروع می‌شود
         if self.idx >= len(self.steps) - 1:
             self.idx = 0
             self._render()
@@ -664,7 +602,6 @@ class CroutVisualizer:
         self._set_status("Playing step-by-step animation... Press P to pause.", "#0284C7")
 
     def _on_timer_tick(self) -> None:
-        """حرکت خودکار به گام بعدی در هر تیک تایمر."""
         if not self.is_playing:
             return
         if self.idx < len(self.steps) - 1:
@@ -675,7 +612,6 @@ class CroutVisualizer:
             self._set_status("Animation finished.", "#15803D")
 
     def _manual_move(self, delta: int) -> None:
-        """جابه‌جایی دستی بین مراحل (با توقف خودکار پخش)."""
         self._stop_play()
         new_idx = max(0, min(len(self.steps) - 1, self.idx + delta))
         if new_idx != self.idx:
@@ -683,7 +619,6 @@ class CroutVisualizer:
             self._render()
 
     def _regenerate(self) -> None:
-        """تولید ماتریس تصادفی جدید و بازسازی کامل تمام مراحل."""
         self._stop_play()
         self.A, self.minors = generate_valid_matrix(self.n, low=self.low, high=self.high)
         self.steps = record_crout_steps(self.A, self.minors)
@@ -696,7 +631,6 @@ class CroutVisualizer:
         )
 
     def _export_pdf(self) -> None:
-        """ذخیره تمام مراحل تجزیه به صورت یک فایل PDF چندصفحه‌ای باکیفیت."""
         self._stop_play()
         ts = datetime.now().strftime("%H%M%S")
         filename = f"crout_lu_{self.n}x{self.n}_{ts}.pdf"
@@ -726,7 +660,6 @@ class CroutVisualizer:
         self._set_status(status_msg, status_color)
 
     def _export_gif(self, frame_ms: int = 1800) -> None:
-        """ذخیره تمام مراحل تجزیه به صورت یک فایل انیمیشن GIF."""
         self._stop_play()
         try:
             from PIL import Image
@@ -752,11 +685,9 @@ class CroutVisualizer:
                         buf, format="png", dpi=130, facecolor=self.fig.get_facecolor()
                     )
                     buf.seek(0)
-                    # کپی تصویر پیش از بسته شدن بافر حافظه
                     with Image.open(buf) as img:
                         frames.append(img.convert("RGB").copy())
 
-            # تنظیم مکث طولانی‌تر روی اسلاید اول و اسلاید پایانی
             durations = [frame_ms] * len(frames)
             if durations:
                 durations[0] = int(frame_ms * 1.4)
@@ -785,7 +716,6 @@ class CroutVisualizer:
         self._set_status(status_msg, status_color)
 
     def _on_key(self, event) -> None:
-        """مدیریت کلیدهای میانبر صفحه کلید."""
         if event.key in ("right", " "):
             self._manual_move(+1)
         elif event.key == "left":
@@ -804,16 +734,10 @@ class CroutVisualizer:
             self._regenerate()
 
     def show(self) -> None:
-        """باز کردن پنجره نمایشگر گرافیکی."""
         plt.show()
 
 
-# =============================================================================
-# ۵. رابط خط فرمان (ورودی گرفتن از کاربر و چاپ خلاصه در ترمینال)
-# =============================================================================
-
 def prompt_matrix_size() -> int:
-    """دریافت ایمن ابعاد ماتریس از کاربر با اعتبارسنجی."""
     while True:
         raw = input("Enter matrix dimension n (recommended: 3 or 4, default=3): ").strip()
         if not raw:
@@ -828,7 +752,6 @@ def prompt_matrix_size() -> int:
 
 
 def prompt_custom_matrix(n: int) -> list[list[Fraction]]:
-    """دریافت دستی درایه‌های ماتریس n×n از کاربر (پشتیبانی از اعداد صحیح و کسری)."""
     print(f"\nEnter the {n}x{n} matrix row by row (space-separated integers or fractions like 3/2):")
     A: list[list[Fraction]] = []
     for i in range(n):
@@ -846,7 +769,6 @@ def prompt_custom_matrix(n: int) -> list[list[Fraction]]:
 
 
 def print_matrix_summary(A: list[list[Fraction]], minors: list[Fraction]) -> None:
-    """چاپ خلاصه تمیز ماتریس A و مقادیر کهادهای پیشرو در ترمینال."""
     n = len(A)
     print("\n" + "=" * 56)
     print(f"Selected {n}x{n} Matrix A:")
@@ -861,7 +783,6 @@ def print_matrix_summary(A: list[list[Fraction]], minors: list[Fraction]) -> Non
 
 
 def main() -> None:
-    """نقطه ورود اصلی برنامه: انتخاب حالت تصادفی یا دستی و اجرای نمایشگر."""
     print("=== Crout LU Decomposition (u_ii = 1) — Exact Visualizer ===")
     n = prompt_matrix_size()
 
