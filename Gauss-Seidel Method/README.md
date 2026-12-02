@@ -1,74 +1,75 @@
-# حل دستگاه معادلات خطی با روش گاوس–سایدل
+# Gauss–Seidel Linear System Solver
 
-یک وب‌اپلیکیشن محلی، سبک و فارسی برای حل دستگاه خطی `Ax = b` با روش تکراری گاوس–سایدل، همراه با نمایش گام‌به‌گام محاسبات و یک پیاده‌سازی C++ هم‌ارز برای تحویل پروژه.
+A local, dependency-free web app for solving linear systems `Ax = b` with the Gauss–Seidel iterative method. It reorders the equations automatically, shows every iteration and the full calculation of each step, and ships with a matching C++ implementation.
 
----
+![Input panel](docs/input.png)
 
-## امکانات
+## Features
 
-- ورود ماتریس ضرایب `A`، بردار `b` و تقریب اولیه `X(0)` برای ابعاد **۲ تا ۲۰**.
-- پذیرش عدد اعشاری، کسر (مانند `1/2`) و ارقام فارسی.
-- **مرتب‌سازی خودکار سطرها** پیش از شروع تکرارها تا درایه‌های قطری ناصفر و بزرگ‌ترین ضریب هر سطر روی قطر قرار گیرد.
-- نمایش ماتریس مرتب‌شده و ترتیب جدید سطرها، قبل از جدول تکرارها.
-- انتخاب نرم معیار توقف: بی‌نهایت، ۲ یا ۱.
-- نمایش تمام تکرارها با ۱۰ رقم اعشار و جزئیات کامل هر گام (سهم مقدار جدید و قبلی هر مجهول).
-- کنترل وضعیت: همگرا، نرسیدن به دقت، واگرایی، یا قطر صفر.
-- مرور گام‌به‌گام تکرارها و امکان باز/بستن جزئیات هر سطر.
-- چیدمان واکنش‌گرا و تمام‌عرض برای ابعاد بزرگ و نمایش در موبایل.
-- دکمهٔ دانلود کد C++ در سربرگ صفحه.
+- Editable `n × n` matrix (`n = 2…20`), vector `b`, and initial guess `X(0)`.
+- Accepts decimals, fractions such as `1/2`, and Persian digits.
+- Automatic row ordering before iteration, so diagonal entries are non-zero and the largest coefficient of each row sits on the diagonal.
+- Displays the reordered system and the new row order.
+- Step-by-step table with 10-decimal precision and expandable details for every iteration.
+- Stop criterion with ∞, 2, or 1 norm; convergence, divergence, and zero-diagonal detection.
+- Step-by-step playback of iterations.
+- Full-width, responsive layout, including mobile.
+- One-click download of the C++ source.
 
----
+## Screenshots
 
-## اجرا
+Desktop results, including the ordered matrix, status, solution, iteration table, and expanded step details:
 
-هیچ نصب یا وابستگی‌ای لازم نیست؛ فایل‌ها کاملاً محلی‌اند.
+![Results and step details](docs/results.png)
 
-**روش ساده:** فایل `index.html` را مستقیماً در مرورگر باز کنید.
+<!-- Mobile layout:
 
-**روش پیشنهادی (سرور محلی):**
+<img src="docs/mobile.png" width="270" alt="Mobile layout"> -->
+
+## Quick start
+
+No installation or build step is required.
 
 ```bash
+# Option 1: simply open index.html in a browser
+
+# Option 2: run a local server
 python -m http.server 8000
+# then open http://localhost:8000
 ```
 
-سپس در مرورگر به نشانی `http://localhost:8000` بروید.
+## How to use
 
----
+1. Choose the number of equations `n`.
+2. Enter the coefficients of `A` and the right-hand side `b`; diagonal cells are highlighted.
+3. Optionally change the initial guess `X(0)` (default is zero).
+4. Set the tolerance `ε`, the maximum number of iterations, and the norm.
+5. Click **Calculate and show steps**.
+6. Click any iteration row to open its detailed calculation.
 
-## نحوهٔ استفاده
+If a diagonal entry is still zero after reordering, the app highlights the problematic cell and stops. For guaranteed convergence, the matrix should be strictly diagonally dominant.
 
-1. تعداد معادلات `n` را انتخاب کنید.
-2. ضرایب ماتریس `A` و بردار `b` را وارد کنید. خانه‌های قطری با رنگ متمایز نشان داده می‌شوند.
-3. در صورت نیاز تقریب اولیه `X(0)` را تغییر دهید؛ پیش‌فرض صفر است.
-4. معیار دقت `ε`، حداکثر تکرار و نرم معیار توقف را تنظیم کنید.
-5. روی **«محاسبه و نمایش مراحل»** بزنید.
-6. روی هر سطر جدول تکرارها کلیک کنید تا جزئیات محاسبهٔ همان تکرار باز شود.
+## Algorithm
 
-اگر پس از مرتب‌سازی هم درایهٔ قطری صفر بماند، برنامه اجرا نمی‌شود و خانهٔ مشکل‌دار را مشخص می‌کند. برای همگرایی تضمین‌شده، ماتریس باید اکیداً قطری‌غالب باشد.
+### 1. Row ordering
 
----
+Rows are rearranged so that each diagonal position receives the largest-magnitude coefficient of its row:
 
-## الگوریتم
+- Rows are ranked by their largest absolute coefficient.
+- For each diagonal position, the algorithm assigns the remaining row/column pair with the largest absolute value.
+- Only rows are permuted; columns stay fixed, so the unknown order and the solution vector remain valid.
 
-### ۱) مرتب‌سازی سطرها
+### 2. Equation rewriting
 
-پیش از تکرار، سطرها جابه‌جا می‌شوند تا در هر جایگاه قطری، بزرگ‌ترین ضریب قدرمطلق همان سطر قرار گیرد:
-
-- سطرها بر اساس بزرگ‌ترین قدرمطلق عناصرشان مرتب می‌شوند.
-- برای هر جایگاه ستون، از میان ستون‌های آزاد، ستونی انتخاب می‌شود که در سطر جاری بزرگ‌ترین قدرمطلق را دارد.
-- فقط سطرها جابه‌جا می‌شوند؛ ستون‌ها دست‌نخورده می‌مانند تا ترتیب مجهول‌ها و بردار جواب معتبر بماند.
-
-### ۲) بازنویسی معادله‌ها
-
-هر معادله بر حسب یکی از مجهول‌ها بازنویسی می‌شود:
+Each equation expresses one unknown in terms of the others:
 
 ```text
 x_i = ( b_i - Σ_{j≠i} a_ij x_j ) / a_ii
 ```
 
-### ۳) تکرار گاوس–سایدل
+### 3. Gauss–Seidel iteration
 
-در هر تکرار، مقادیر جدید بلافاصله در محاسبهٔ مؤلفه‌های بعدی همان تکرار استفاده می‌شوند:
+New values are used immediately within the same iteration:
 
 ```text
 x_i^(k) = ( b_i
@@ -76,40 +77,19 @@ x_i^(k) = ( b_i
             - Σ_{j>i} a_ij x_j^(k-1) ) / a_ii
 ```
 
-### ۴) شرط توقف
+### 4. Stopping criterion
 
-پس از پایان هر تکرار:
+After each iteration, the method stops when:
 
 ```text
 ‖X^(k) − X^(k-1)‖ ≤ ε
 ```
 
-که نرم آن بر اساس انتخاب کاربر (∞، ۲ یا ۱) محاسبه می‌شود.
+using the selected norm (∞, 2, or 1).
 
----
+## C++ implementation
 
-## ساختار پروژه
-
-```text
-.
-├── index.html
-├── css/
-│   └── styles.css
-├── js/
-│   ├── gauss-seidel.js   # هستهٔ الگوریتم (مرتب‌سازی، تکرار، نرم‌ها)
-│   └── app.js            # رابط کاربری، اعتبارسنجی و رندر مراحل
-├── cpp/
-│   ├── gauss_seidel.cpp  # پیاده‌سازی C++ با همان الگوریتم
-│   └── sample_input.txt
-└── assets/
-    └── fonts/            # فونت وزیرمتن (محلی)
-```
-
----
-
-## کد C++
-
-پیاده‌سازی C++ دقیقاً از همان منطق استفاده می‌کند: مرتب‌سازی اولیهٔ سطرها، فرمول گاوس–سایدل، نرم بی‌نهایت و شرط توقف یکسان.
+The C++ version uses exactly the same logic: row ordering, Gauss–Seidel update, infinity norm, and stopping rule.
 
 ```bash
 cd cpp
@@ -117,13 +97,9 @@ g++ -std=c++17 -O2 gauss_seidel.cpp -o gauss_seidel
 ./gauss_seidel < sample_input.txt
 ```
 
-در ویندوز:
+On Windows: `gauss_seidel.exe < sample_input.txt`
 
-```bash
-gauss_seidel.exe < sample_input.txt
-```
-
-### قالب ورودی
+### Input format
 
 ```text
 n
@@ -136,14 +112,28 @@ eps
 maxIterations
 ```
 
-نمونهٔ آماده در `cpp/sample_input.txt` قرار دارد و عمداً با ترتیب سطر نامناسب وارد شده تا مرحلهٔ مرتب‌سازی را نشان دهد.
+A ready-to-run example is provided in `cpp/sample_input.txt`. It deliberately starts with poorly ordered rows to demonstrate the reordering step.
 
-> توجه: کد C++ برای تحویل و اجرای مستقل است و مستقیماً به صفحهٔ وب متصل نیست؛ سایت نسخهٔ JavaScript همین هسته را اجرا می‌کند. خروجی هر دو روی ورودی یکسان یکسان است.
+> The C++ program is a standalone deliverable and is not executed by the web page; the site runs a JavaScript twin of the same core. Both produce identical output for the same input.
 
----
+## Project structure
 
-## نکته‌ها
+```text
+.
+├── index.html
+├── css/styles.css
+├── js/
+│   ├── gauss-seidel.js   # core: ordering, iteration, norms
+│   └── app.js            # UI, validation, rendering
+├── cpp/
+│   ├── gauss_seidel.cpp
+│   └── sample_input.txt
+├── docs/                 # screenshots used in this README
+└── assets/fonts/         # local Vazirmatn font files
+```
 
-- برای ابعاد بزرگ، ماتریس و جدول‌ها در صورت نیاز اسکرول افقی دارند و ستون شمارهٔ تکرار ثابت می‌ماند.
-- دقت نمایش ۱۰ رقم اعشار است؛ مقادیر بسیار کوچک یا بزرگ به‌صورت نمایی نمایش داده می‌شوند.
-- حد بالای ابعاد در رابط کاربری ۲۰ است؛ هستهٔ الگوریتم و کد C++ محدودیتی برای `n` ندارند.
+## Notes
+
+- Large systems scroll horizontally where necessary, with a sticky iteration column.
+- Very small or very large numbers are displayed in scientific notation.
+- The UI supports up to `20 × 20`; the JavaScript core and the C++ program have no hard `n` limit.
